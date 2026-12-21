@@ -37,6 +37,12 @@ Ce que fait `installer.ps1` :
    ```
    Le script installe tout, puis **lance la snapshot avec MXS Remastered et les nouveaux réglages**. Préviens le joueur avant : Windows va demander l'autorisation administrateur (« Oui »), puis le jeu s'ouvre.
    Codes de sortie : `0` ok, jeu lancé · `1` erreur · `2` jeu ouvert (étape 3) · `3` jeu introuvable (relance avec `-GameDir "<dossier>"`) · `4` jeu jamais lancé (voir étape 1, puis relance cette commande).
+   **Si le jeu est introuvable (code 3)** : l'installeur cherche déjà dans le registre, les raccourcis (menu Démarrer, Bureau), les dossiers classiques de tous les disques, puis sur 3 niveaux de dossiers. Le jeu est donc dans un endroit inhabituel, ou pas installé.
+   - Si le jeu est ouvert, son dossier se lit avec `Get-Process 'MX Simulator','mx' | Select-Object Path`. Sinon, demande au joueur de faire clic droit sur son raccourci du jeu > *Ouvrir l'emplacement du fichier*, et de te donner le chemin.
+   - Le bon dossier contient `MX Simulator.exe` (ou `mx.exe`) **et** les fichiers du jeu (`CREDITS.TXT`, `uninstall.exe`, des `.saf`). Un `.exe` copié tout seul sur le Bureau n'est pas le dossier du jeu.
+   - Puis relance : `powershell -NoProfile -ExecutionPolicy Bypass -File ".\installer.ps1" -Auto -Lancer -GameDir "<dossier>"` (le chemin de l'exe marche aussi).
+   - Si MX Simulator n'est pas installé du tout, il doit d'abord l'installer depuis mxsimulator.com, avec sa licence.
+
    La première ligne affiche le PC détecté. Si ce n'est pas une Radeon 660M ou équivalent, les réglages restent bons pour un petit PC, mais adapte la partie « Ajuster selon les FPS ».
 5. **Teste avec lui.** Dis au joueur de rejoindre une piste avec d'autres pilotes. Les FPS s'affichent en haut à gauche. Demande-lui ses FPS **en course**, pas dans le menu, et s'il trouve le jeu beau et fluide. Puis ajuste avec la partie suivante, et relance le jeu pour retester après chaque changement.
 

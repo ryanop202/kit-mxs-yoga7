@@ -313,19 +313,64 @@ function Set-FlatValues([string[]]$Lines, $Data) {
   }
   return ,$list.ToArray()
 }
+function Test-GameDir([string]$p) {
+  if (-not $p) { return $false }
+  $p = $p.Trim().Trim('"')
+  if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $false }
+  $exe = (Test-Path -LiteralPath (Join-Path $p 'MX Simulator.exe')) -or (Test-Path -LiteralPath (Join-Path $p 'mx.exe'))
+  if (-not $exe) { return $false }
+  # un vrai dossier de jeu, pas juste un exe copie sur le Bureau
+  return (Test-Path -LiteralPath (Join-Path $p 'CREDITS.TXT')) -or (Test-Path -LiteralPath (Join-Path $p 'uninstall.exe')) -or [bool](Get-ChildItem -LiteralPath $p -Filter *.saf -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
 function Find-GameDir {
-  if ($GameDir) { if (Test-Path -LiteralPath (Join-Path $GameDir 'MX Simulator.exe')) { return $GameDir } else { return $null } }
-  $c = @()
+  if ($GameDir) {
+    $g = $GameDir.Trim().Trim('"')
+    if ($g -match '\.(exe|lnk)$') { $g = Split-Path $g -Parent }   # on accepte aussi le chemin de l'exe
+    if (Test-GameDir $g) { return $g } else { return $null }
+  }
+  $c = New-Object System.Collections.Generic.List[string]
+  # 1) jeu ouvert : son chemin
+  Get-Process -Name 'MX Simulator', 'mx' -ErrorAction SilentlyContinue | ForEach-Object { try { if ($_.Path) { $c.Add((Split-Path $_.Path -Parent)) } } catch {} }
+  # 2) registre de desinstallation
   foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
                  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
                  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
-    Get-ItemProperty $k -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'MX Simulator' } | ForEach-Object {
-      if ($_.InstallLocation) { $c += $_.InstallLocation }
-      if ($_.UninstallString) { $c += (Split-Path ($_.UninstallString.Trim('"')) -Parent) }
+    Get-ItemProperty $k -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*MX Simulator*' } | ForEach-Object {
+      if ($_.InstallLocation) { $c.Add($_.InstallLocation) }
+      if ($_.UninstallString) { try { $c.Add((Split-Path ($_.UninstallString.Trim().Trim('"') -replace '"?\s+/.*$', '') -Parent)) } catch {} }
+      if ($_.DisplayIcon)     { try { $c.Add((Split-Path ($_.DisplayIcon.Trim().Trim('"') -replace ',\d+$', '') -Parent)) } catch {} }
     }
   }
-  $c += (Join-Path ${env:ProgramFiles(x86)} 'MX Simulator'), (Join-Path $env:ProgramFiles 'MX Simulator')
-  foreach ($p in $c) { if ($p -and (Test-Path -LiteralPath (Join-Path $p 'MX Simulator.exe'))) { return $p } }
+  # 3) raccourcis (menu Demarrer, Bureau, barre des taches)
+  try {
+    $sh = New-Object -ComObject WScript.Shell
+    $places = @([Environment]::GetFolderPath('StartMenu'), [Environment]::GetFolderPath('CommonStartMenu'),
+                [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'),
+                (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch'))
+    foreach ($pl in $places) {
+      if (-not $pl -or -not (Test-Path -LiteralPath $pl)) { continue }
+      Get-ChildItem -LiteralPath $pl -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        try { $t = $sh.CreateShortcut($_.FullName).TargetPath; if ($t -match '(?i)\\(MX Simulator|mx)[^\\]*\.exe$') { $c.Add((Split-Path $t -Parent)) } } catch {}
+      }
+    }
+  } catch {}
+  # 4) emplacements classiques sur tous les disques
+  $drives = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyContinue | ForEach-Object { $_.DeviceID + '\' }
+  foreach ($d in $drives) {
+    foreach ($sub in 'Program Files (x86)\MX Simulator', 'Program Files\MX Simulator', 'MX Simulator', 'Games\MX Simulator', 'Jeux\MX Simulator', 'mxsimulator') { $c.Add((Join-Path $d $sub)) }
+  }
+  $c.Add((Join-Path $env:LOCALAPPDATA 'Programs\MX Simulator')); $c.Add((Join-Path $env:USERPROFILE 'MX Simulator'))
+  foreach ($p in $c) { if (Test-GameDir $p) { return $p.Trim().Trim('"') } }
+  # 5) dernier recours : recherche sur les disques (3 niveaux de dossiers)
+  Say 'Recherche du jeu sur les disques (ca peut prendre une minute)...' 'Yellow'
+  foreach ($d in $drives) {
+    $hit = Get-ChildItem -LiteralPath $d -Filter 'MX Simulator.exe' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { Test-GameDir $_.DirectoryName } | Select-Object -First 1
+    if ($hit) { return $hit.DirectoryName }
+  }
+  foreach ($d in $drives) {
+    $hit = Get-ChildItem -LiteralPath $d -Filter 'mx.exe' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { Test-GameDir $_.DirectoryName } | Select-Object -First 1
+    if ($hit) { return $hit.DirectoryName }
+  }
   return $null
 }
 
@@ -385,7 +430,13 @@ try {
   Say "PC : $cpu | $gpu | $ram Go RAM | $plug | alimentation : $scheme"
 
   $dir = Find-GameDir
-  if (-not $dir) { Stop-Kit 3 'MX Simulator introuvable. Installe-le, ou relance avec -GameDir "<dossier du jeu>".' }
+  if (-not $dir -and -not $Auto) {
+    Say 'Je ne trouve pas MX Simulator tout seul.' 'Yellow'
+    Say 'Clic droit sur le raccourci du jeu > Ouvrir l''emplacement du fichier, puis copie le chemin du dossier (barre du haut).'
+    $GameDir = Read-Host 'Colle le chemin du dossier du jeu ici'
+    $dir = Find-GameDir
+  }
+  if (-not $dir) { Stop-Kit 3 'MX Simulator introuvable. Relance avec -GameDir "<dossier qui contient MX Simulator.exe>" (clic droit sur le raccourci du jeu > Ouvrir l''emplacement du fichier).' }
   Say "Jeu : $dir"
 
   if (Get-Process -Name 'MX Simulator', 'mx' -ErrorAction SilentlyContinue) {
