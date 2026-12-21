@@ -24,24 +24,31 @@ Ce que fait `installer.ps1` :
 ## Étapes
 
 1. **Prérequis.** MX Simulator doit être installé, avec sa licence. Ce kit ne fournit pas de licence. Si le jeu n'a jamais été lancé, fais-le lancer une fois jusqu'au menu, puis fermer.
-2. **Le jeu doit être fermé.** Il réécrit sa config en quittant, ce qui écraserait les réglages.
-3. **Lance l'installeur :**
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ".\installer.ps1" -Auto
-   ```
-   Codes de sortie : `0` ok · `1` erreur · `2` jeu ouvert · `3` jeu introuvable (relance avec `-GameDir "<dossier>"`) · `4` jeu jamais lancé (voir étape 1).
-   La première ligne affiche le PC détecté. Si ce n'est pas une Radeon 660M ou équivalent, les réglages restent bons pour un petit PC, mais adapte l'étape 5.
-4. **Prépare le portable.** C'est souvent la plus grosse différence sur un portable AMD. Demande au joueur, ou guide-le :
+2. **Prépare le portable** avant de lancer quoi que ce soit. C'est souvent la plus grosse différence sur un portable AMD. Demande au joueur, ou guide-le :
    - **Chargeur branché.** Sur batterie, la Radeon tourne au ralenti. L'installeur prévient s'il est sur batterie.
    - Paramètres Windows > Système > Alimentation > **Mode d'alimentation : Performances optimales**.
    - **Lenovo Vantage** (s'il est installé) : mode thermique / Smart Power sur **Performances** (ou Extreme Performance).
    - **AMD Software (Adrenalin)** : pilote à jour. Graphiques > désactiver **Radeon Chill** et **Vari-Bright** (Affichage).
    - Fermer Discord, le navigateur et les launchers pendant qu'il joue.
-5. **Teste.** Lance le jeu (`installer.ps1 -Auto -Lancer`, ou le jeu normalement). Les FPS s'affichent en haut à gauche. Demande au joueur ses FPS **sur une piste, avec d'autres pilotes**, pas dans le menu.
+3. **Le jeu doit être fermé.** Il réécrit sa config en quittant, ce qui écraserait les réglages. S'il est ouvert, demande au joueur de le quitter normalement (ne tue pas le processus).
+4. **Installe et lance directement la snapshot** pour tester tout de suite :
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File ".\installer.ps1" -Auto -Lancer
+   ```
+   Le script installe tout, puis **lance la snapshot avec MXS Remastered et les nouveaux réglages**. Préviens le joueur avant : Windows va demander l'autorisation administrateur (« Oui »), puis le jeu s'ouvre.
+   Codes de sortie : `0` ok, jeu lancé · `1` erreur · `2` jeu ouvert (étape 3) · `3` jeu introuvable (relance avec `-GameDir "<dossier>"`) · `4` jeu jamais lancé (voir étape 1, puis relance cette commande).
+   La première ligne affiche le PC détecté. Si ce n'est pas une Radeon 660M ou équivalent, les réglages restent bons pour un petit PC, mais adapte la partie « Ajuster selon les FPS ».
+5. **Teste avec lui.** Dis au joueur de rejoindre une piste avec d'autres pilotes. Les FPS s'affichent en haut à gauche. Demande-lui ses FPS **en course**, pas dans le menu, et s'il trouve le jeu beau et fluide. Puis ajuste avec la partie suivante, et relance le jeu pour retester après chaque changement.
 
 ## Ajuster selon les FPS
 
 Modifie **uniquement quand le jeu est fermé**. Fichiers : `%LOCALAPPDATA%\MX Simulator\config` (format `cle=valeur`) et `%LOCALAPPDATA%\MXS Remastered\MXS_REMASTERED.ini`, section `[Graphics]`. Le joueur peut aussi régler MXS Remastered en jeu avec la **touche E**.
+
+Pour chaque essai : demande au joueur de **quitter le jeu normalement**, modifie les fichiers, puis **relance la snapshot toi-même** pour retester :
+```powershell
+$jeu = "${env:ProgramFiles(x86)}\MX Simulator"   # ou le dossier affiché par l'installeur ("Jeu : ...")
+Start-Process -FilePath "$jeu\MX Simulator.exe" -WorkingDirectory $jeu
+```
 
 **Règle du kit : garde `ground_texture_dim_new=2048x2048`.** Les textures du sol sont la priorité de ce preset, c'est ce qui le rend beau. On ne les baisse qu'en tout dernier recours.
 
